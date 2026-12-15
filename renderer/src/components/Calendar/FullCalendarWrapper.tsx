@@ -6,6 +6,8 @@ import { CalendarDaysIcon, FaceFrownIcon, GlobeAltIcon } from "@heroicons/react/
 import { ExclamationCircleIcon } from "@heroicons/react/24/solid";
 import { DayOff, FullCalendarWrapperProps, daysOffAccumulatorType } from "./types";
 
+const REQUESTED_STATUS = 0;
+
 const FullCalendarWrapper = ({
   children,
   setSelectedDate,
@@ -87,13 +89,16 @@ const FullCalendarWrapper = ({
     }
 
     const duration = userDayOff?.duration === 8 ? "all day" : userDayOff?.duration + "h";
+    const isRequested = userDayOff.status === REQUESTED_STATUS;
     let icon: ReactElement | undefined;
     let title: string | undefined;
 
     switch (userDayOff?.type) {
       case 0:
-        icon = <CalendarDaysIcon className="absolute top-[30px] right-[2px] w-5 h-5" />;
-        title = `Vacation, ${duration}`;
+        icon = (
+          <CalendarDaysIcon className={`absolute top-[30px] right-[2px] w-5 h-5 ${isRequested ? "opacity-40" : ""}`} />
+        );
+        title = `Vacation${isRequested ? " (requested)" : ""}, ${duration}`;
 
         break;
 
