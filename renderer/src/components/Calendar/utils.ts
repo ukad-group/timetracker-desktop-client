@@ -14,7 +14,7 @@ import { parseReport, validation } from "@/helpers/utils/reports";
 import { isOnline } from "@/utils/onlineStatus";
 import { ReportActivity } from "@/helpers/utils/types";
 
-export const loadHolidaysAndVacations = async (calendarDate: Date): Promise<DayOff[]> => {
+export const loadHolidaysAndVacations = async (calendarDate: Date, isRetry = false): Promise<DayOff[]> => {
   try {
     const TTUserInfo: TTUserInfoProps = await JSON.parse(
       global.ipcRenderer.sendSync(IPC_MAIN_CHANNELS.ELECTRON_STORE_GET, LOCAL_STORAGE_VARIABLES.TIMETRACKER_USER),
@@ -69,6 +69,8 @@ export const loadHolidaysAndVacations = async (calendarDate: Date): Promise<DayO
     const userFetchedData = (await Promise.all(userPromises)) as (VacationSickDaysData | string)[];
 
     if (userFetchedData.some((data) => data === "invalid_token")) {
+      if (isRetry) throw new Error("PTO planner API rejected the refreshed token");
+
       const refreshedPlannerCreds = await global.ipcRenderer.invoke(
         IPC_MAIN_CHANNELS.TIMETRACKER_REFRESH_PLANNER_TOKEN,
         refreshToken,
@@ -86,7 +88,7 @@ export const loadHolidaysAndVacations = async (calendarDate: Date): Promise<DayO
         JSON.stringify(refreshedUserInfo),
       );
 
-      return await loadHolidaysAndVacations(calendarDate);
+      return await loadHolidaysAndVacations(calendarDate, true);
     }
 
     const vacationsAndSickdays: ApiDayOff[] = [];

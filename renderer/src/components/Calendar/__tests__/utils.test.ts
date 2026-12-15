@@ -1,5 +1,8 @@
 import { ReportActivity } from "@/helpers/utils/types";
-import { getDayValidationTitle, getFormattedReports } from "../utils";
+import { IPC_MAIN_CHANNELS } from "@electron/helpers/constants";
+import { getDayValidationTitle, getFormattedReports, loadHolidaysAndVacations } from "../utils";
+
+jest.mock("@/utils/onlineStatus", () => ({ isOnline: jest.fn().mockResolvedValue(true) }));
 
 const activity = (overrides: Partial<ReportActivity> = {}): ReportActivity => ({
   id: 1,
@@ -111,5 +114,66 @@ describe("getFormattedReports", () => {
         "13:00 - 16:45: Intersection of time intervals",
       ].join("\n"),
     );
+  });
+});
+
+describe("loadHolidaysAndVacations", () => {
+  const calendarDate = new Date(2026, 5, 15);
+  const period = {
+    dateFrom: "2026-06-10T00:00:00",
+    dateTo: "2026-06-10T00:00:00",
+    quantity: 8,
+    description: "Holiday",
+    type: 2,
+    status: 1,
+  };
+  const originalIpcRenderer = global.ipcRenderer;
+  let invoke: jest.Mock;
+
+  const countCalls = (channel: string) => invoke.mock.calls.filter(([name]) => name === channel).length;
+
+  const mockIpc = (getVacations: (token?: string) => unknown) => {
+    let stored = JSON.stringify({ refreshToken: "refresh-1", userEmail: "user@example.com" });
+
+    invoke = jest.fn(async (channel: string, token?: string) =>
+      channel === IPC_MAIN_CHANNELS.TIMETRACKER_REFRESH_PLANNER_TOKEN
+        ? { access_token: "access-2", refresh_token: "refresh-2" }
+        : getVacations(token),
+    );
+    (global as any).ipcRenderer = {
+      sendSync: jest.fn(() => stored),
+      send: jest.fn((_channel: string, _key: string, value: string) => {
+        stored = value;
+      }),
+      invoke,
+    };
+  };
+
+  beforeEach(() => {
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    (global as any).ipcRenderer = originalIpcRenderer;
+  });
+
+  test("gets a token and retries when the stored user has none", async () => {
+    mockIpc((token) => (token === "access-2" ? { periods: [period] } : "invalid_token"));
+
+    const daysOff = await loadHolidaysAndVacations(calendarDate);
+
+    expect(daysOff).toEqual([
+      { date: new Date(period.dateFrom), duration: 8, description: "Holiday", type: 2, status: 1 },
+    ]);
+    expect(countCalls(IPC_MAIN_CHANNELS.TIMETRACKER_REFRESH_PLANNER_TOKEN)).toBe(1);
+  });
+
+  test("refreshes only once when the new token is rejected too", async () => {
+    mockIpc(() => "invalid_token");
+
+    expect(await loadHolidaysAndVacations(calendarDate)).toEqual([]);
+    expect(countCalls(IPC_MAIN_CHANNELS.TIMETRACKER_REFRESH_PLANNER_TOKEN)).toBe(1);
+    expect(countCalls(IPC_MAIN_CHANNELS.TIMETRACKER_GET_VACATIONS)).toBe(2);
   });
 });

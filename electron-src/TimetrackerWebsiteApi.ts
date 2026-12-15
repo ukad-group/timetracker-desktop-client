@@ -138,15 +138,9 @@ export const getTimetrackerHolidays = async (token: string, calendarDate: Date) 
     },
   );
 
-  if (!response.ok) {
-    const authStatus = response.headers.get("www-authenticate");
+  if (response.status === 401) return "invalid_token";
 
-    if (authStatus?.includes("invalid_token")) {
-      return "invalid_token";
-    } else {
-      throw new Error();
-    }
-  }
+  if (!response.ok) throw new Error(`PTO planner API error: ${response.status} ${response.statusText}`);
 
   return response.json();
 };
@@ -166,15 +160,9 @@ export const getTimetrackerVacations = async (token: string, email: string, cale
     },
   );
 
-  if (!response.ok) {
-    const authStatus = response.headers.get("www-authenticate");
+  if (response.status === 401) return "invalid_token";
 
-    if (authStatus?.includes("invalid_token")) {
-      return "invalid_token";
-    } else {
-      throw new Error();
-    }
-  }
+  if (!response.ok) throw new Error(`PTO planner API error: ${response.status} ${response.statusText}`);
 
   return response.json();
 };
